@@ -187,10 +187,168 @@ def pesos(valor):
     """Formato de pesos: 1234567 -> $1.234.567"""
     return "$" + f"{valor:,.0f}".replace(",", ".")
 
-## 5. Reporte del día
-Con los pedidos de hoy: insumos necesarios, costo por desayuno, ganancia, margen y alerta de inventario.
+# 5. Reporte del dia
+num_desayunos = sum(p["personas"] for p in pedidos)
+insumos_dia = insumos_de_pedidos(pedidos)
+costo_dia = costo_de_insumos(insumos_dia) + num_desayunos * OTROS_COSTOS
+ingreso_dia = num_desayunos * PRECIO_DESAYUNO
+ganancia_dia
+= ingreso_dia - costo_dia
+
+print("=== REPORTE DEL DÍA ===")
+print("Desayunos a servir:", num_desayunos)
+print("\nInsumos necesarios:")
+for insumo, cantidad in insumos_dia.items():
+    print(f"  {insumo}: {cantidad}")
+
+print(f"\nCosto por desayuno: {pesos(costo_dia / num_desayunos)}")
+print(f"Ingreso: {pesos(ingreso_dia)} | Costo: {pesos(costo_dia)} | Ganancia: {pesos(ganancia_dia)}")
+print(f"Margen: {ganancia_dia / ingreso_dia * 100:.1f} %")
+faltan = revisar_inventario(insumos_dia, inventario)
+if faltan:
+    print("\n⚠ ALERTA: el inventario NO alcanza:")
+    for insumo, falta in faltan.items():
+        print(f"  Faltan {falta} de {insumo}")
+else:
+    print("\n✔ El inventario alcanza para todos los pedidos.")
+
+# 6. Escenarios de ocupacion
+personas_por_habitacion = num_desayunos / len(pedidos)    # promedio del día
+
+def escenario(ocupacion):
+    """Calcula todo para una ocupación (0 a 1)."""
+    desayunos = round(HABITACIONES * ocupacion * personas_por_habitacion)
+    factor = desayunos / num_desayunos
+    insumos = {}
+    for insumo, cantidad in insumos_dia.items():
+        insumos[insumo] = math.ceil(cantidad * factor)
+    costo = costo_de_insumos(insumos) + desayunos * OTROS_COSTOS
+    ingreso = desayunos * PRECIO_DESAYUNO
+    return {
+        "desayunos": desayunos,
+        "insumos": insumos,
+        "costo": costo,
+        "ingreso": ingreso,
+        "ganancia": ingreso - costo,
+        "faltantes": revisar_inventario(insumos, inventario),
+    }
+
+escenarios = {"Baja (30 %)": 0.3, "Media (60 %)": 0.6, "Llena (100 %)": 1.0}
+resultados = {nombre: escenario(ocupacion) for nombre, ocupacion in escenarios.items()}
+
+# Tabla 1 resumen de los resultados
+filas = []
+for nombre, r in resultados.items():
+    filas.append({
+        "Escenario": nombre,
+        "Desayunos": r["desayunos"],
+        "Ingreso": pesos(r["ingreso"]),
+        "Costo": pesos(r["costo"]),
+        "Ganancia": pesos(r["ganancia"]),
+        "Margen (%)": round(r["ganancia"] / r["ingreso"] * 100, 1),
+        "Insumos que faltan": len(r["faltantes"]),
+    })
+tabla_escenarios = pd.DataFrame(filas)
+tabla_escenarios
+
+# Tabla 2 cuanto comprar en cada escenario
+tabla_insumos = pd.DataFrame({nombre: r["insumos"] for nombre, r in resultados.items()})
+tabla_insumos["Inventario hoy"] = pd.Series(inventario)
+alerta = []
+for insumo in tabla_insumos.index:
+    falta = any(insumo in r["faltantes"] for r in resultados.values())
+    alerta.append("⚠ falta" if falta else "ok")
+tabla_insumos["Estado"] = alerta
+tabla_insumos
+
+# Figura 1 ganancia según la ocupacion
+porcentajes = list(range(10, 101, 10))
+ganancias = []
+for p in porcentajes:
+    ganancias.append(escenario(p / 100)["ganancia"] / 1000)   # en miles de pesos
+
+plt.figure(figsize=(9, 5))
+plt.plot(porcentajes, ganancias, marker="o", color="#2a6fb0", linewidth=2, label="Ganancia")
+
+# Marcar los tres escenarios
+for nombre, ocupacion in escenarios.items():
+    g = resultados[nombre]["ganancia"] / 1000
+    plt.scatter(ocupacion * 100, g, s=130, color="#e08a1e", zorder=3)
+    plt.annotate(nombre, (ocupacion * 100, g), xytext=(0, 12), textcoords="offset points", ha="center")
+
+plt.title("Ganancia diaria según la ocupación del hotel")
+plt.xlabel("Ocupación (%)")
+plt.ylabel("Ganancia por día (miles de pesos)")
+plt.ylim(0, max(ganancias) * 1.15)       # deja espacio arriba para las etiquetas
+plt.grid(alpha=0.3)
+plt.show()
+
+def mostrar_reporte():
+    """Opción 1: reporte del día con los pedidos de hoy."""
+    print("\n=== REPORTE DEL DÍA ===")
+    print("Desayunos a servir:", num_desayunos)
+    print(f"Costo por desayuno: {pesos(costo_dia / num_desayunos)}")
+    print(f"Ingreso: {pesos(ingreso_dia)} | Costo: {pesos(costo_dia)} | Ganancia: {pesos(ganancia_dia)}")
+    print(f"Margen: {ganancia_dia / ingreso_dia * 100:.1f} %")
+    faltan = revisar_inventario(insumos_dia, inventario)
+    if faltan:
+        print("ALERTA: el inventario NO alcanza:")
+        for insumo, falta in faltan.items():
+            print(f"  Faltan {falta} de {insumo}")
+    else:
+        print("El inventario alcanza para todos los pedidos.")
 
 
+def consultar_insumo():
+    """Opción 2: el jefe de cocina escribe un insumo y ve cuánto falta."""
+    print("\nInsumos disponibles:", ", ".join(inventario.keys()))
+    nombre = input("¿Qué insumo quiere consultar? ").strip().lower().replace(" ", "_")
+    if nombre not in inventario:
+        print("Ese insumo no existe. Revise el nombre e intente de nuevo.")
+        return
+    necesario = insumos_dia.get(nombre, 0)      # lo que piden los pedidos de hoy
+    hay = inventario[nombre]                    # lo que hay en la cocina
+    print(f"\nInsumo: {nombre}")
+    print(f"  Necesario hoy: {necesario}")
+    print(f"  En inventario: {hay}")
+    if necesario > hay:
+        print(f"  FALTAN {necesario - hay}")
+    else:
+        print(f"  Alcanza. Sobran {hay - necesario}")
+
+
+def ver_alertas():
+    """Opción 3: lista los insumos en alerta (no alcanzan para los pedidos de hoy)."""
+    faltan = revisar_inventario(insumos_dia, inventario)
+    print("\n=== INSUMOS EN ALERTA ===")
+    if not faltan:
+        print("Ninguno. Todos los insumos alcanzan para los pedidos de hoy.")
+    else:
+        for insumo, falta in faltan.items():
+            print(f"  {insumo}: necesario {insumos_dia[insumo]}, hay {inventario[insumo]}, FALTAN {falta}")
+
+
+def menu():
+    while True:
+        print("\n===== MENÚ DEL JEFE DE COCINA =====")
+        print("1. Ver el reporte del día")
+        print("2. Consultar un insumo")
+        print("3. Ver insumos en alerta")
+        print("0. Salir")
+        opcion = input("Elija una opción: ").strip()
+        if opcion == "1":
+            mostrar_reporte()
+        elif opcion == "2":
+            consultar_insumo()
+        elif opcion == "3":
+            ver_alertas()
+        elif opcion == "0":
+            print("Hasta luego.")
+            break
+        else:
+            print("Opción no válida. Escriba 1, 2, 3 o 0.")
+
+menu()
 
     
 
