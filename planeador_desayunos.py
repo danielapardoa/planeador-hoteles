@@ -352,26 +352,3 @@ menu()
 
     
 
-
-num_desayunos = sum(p["personas"] for p in pedidos)
-insumos_dia = insumos_de_pedidos(pedidos)
-costo_dia = costo_de_insumos(insumos_dia) + num_desayunos * OTROS_COSTOS
-ingreso_dia = num_desayunos * PRECIO_DESAYUNO
-ganancia_dia = ingreso_dia - costo_dia
-
-print("=== REPORTE DEL DÍA ===")
-print("Desayunos a servir:", num_desayunos)
-print("\nInsumos necesarios:")
-for insumo, cantidad in insumos_dia.items():
-    print(f"  {insumo}: {cantidad}")
-
-print(f"\nCosto por desayuno: {pesos(costo_dia / num_desayunos)}")
-print(f"Ingreso: {pesos(ingreso_dia)} | Costo: {pesos(costo_dia)} | Ganancia: {pesos(ganancia_dia)}")
-print(f"Margen: {ganancia_dia / ingreso_dia * 100:.1f} %")
-faltan = revisar_inventario(insumos_dia, inventario)
-if faltan:
-    print("\n⚠ ALERTA: el inventario NO alcanza:")
-    for insumo, falta in faltan.items():
-        print(f"  Faltan {falta} de {insumo}")
-else:
-    print("\n✔ El inventario alcanza para todos los pedidos.")
